@@ -1,4 +1,6 @@
+import json
 import subprocess
+from urllib.parse import urlencode
 
 
 def curl_request(
@@ -46,7 +48,7 @@ def curl_request(
             )
             cmd.extend(["-b", cookie_str])
 
-        elif json_body and data is not None:
+        if json_body and data is not None:
             cmd.extend([
                 "-H",
                 "Content-Type: application/json"
@@ -76,10 +78,7 @@ def curl_request(
                 cmd.extend(["--data", str(data)])
 
         if query_params:
-            query = "&".join([
-                f"{k}={v}"
-                for k, v in query_params.items()
-            ])
+            query = urlencode(query_params, doseq=True)
 
             separator = "&" if "?" in url else "?"
             url += separator + query
@@ -111,6 +110,9 @@ def curl_request(
             body, status = stdout.rsplit("__STATUS__:", 1)
             stdout = body.strip()
             status_code = status.strip()
+
+            if status_code.isdigit():
+                status_code = int(status_code)
 
         return {
             "success": result.returncode == 0,
