@@ -1,3 +1,5 @@
+import ipaddress
+import socket
 import time
 from urllib.parse import urlparse
 
@@ -7,6 +9,7 @@ import requests
 DEFAULT_TIMEOUT = 8
 MAX_RESPONSE_SIZE = 2_000_000  # 2MB
 MAX_REDIRECTS = 6
+BLOCKED_HOSTS = ("localhost", "localhost.localdomain", "ip6-localhost")
 
 
 class HttpClient:
@@ -24,28 +27,54 @@ class HttpClient:
         if parsed.scheme not in ("http", "https"):
             raise ValueError(f"Blocked scheme: {parsed.scheme}")
 
-        host = (parsed.hostname or "").lower()
+        host = (parsed.hostname or "").lower().rstrip(".")
 
-        if not self.allow_private_networks:
-            blocked_prefixes = (
-                "localhost",
-                "127.",
-                "0.0.0.0",
-                "::1",
-            )
+        if not host:
+            raise ValueError("URL has no host")
 
-            if any(host.startswith(p) for p in blocked_prefixes):
-                raise ValueError(f"Blocked internal host: {host}")
+        if self.allow_private_networks:
+            return True
+
+        if host in BLOCKED_HOSTS or host.endswith(".localhost"):
+            raise ValueError(f"Blocked internal host: {host}")
+
+        try:
+            addresses = {
+                info[4][0].split("%")[0]
+                for info in socket.getaddrinfo(host, None)
+            }
+        except socket.gaierror as exc:
+            raise ValueError(f"Cannot resolve host: {host}") from exc
+
+        for address in addresses:
+            try:
+                ip = ipaddress.ip_address(address)
+            except ValueError:
+                continue
+
+            if (
+                ip.is_private
+                or ip.is_loopback
+                or ip.is_link_local
+                or ip.is_reserved
+                or ip.is_multicast
+                or ip.is_unspecified
+            ):
+                raise ValueError(
+                    f"Blocked internal address for {host}: {address}"
+                )
 
         return True
 
     def _read_response(self, resp: requests.Response):
         raw = resp.content[: self.max_response_size]
 
+        encoding = resp.encoding or resp.apparent_encoding or "utf-8"
+
         try:
-            text = raw.decode("utf-8", errors="ignore")
-        except Exception:
-            text = str(raw)
+            text = raw.decode(encoding, errors="replace")
+        except (LookupError, UnicodeDecodeError):
+            text = raw.decode("utf-8", errors="replace")
 
         return {
             "status_code": resp.status_code,
@@ -59,40 +88,74 @@ class HttpClient:
         session: requests.Session,
         method: str,
         url: str,
-        kwargs: dict,
-        max_redirects: int = MAX_REDIRECTS,
+        headers: dict | None,
+        params: dict | None,
+        data: dict | None,
+        json_body: dict | None,
+        max_redirects: int,
     ):
         chain = []
         current_url = url
+        current_method = method.upper()
+        current_headers = dict(headers or {})
+        current_params = params
+        current_data = data
+        current_json = json_body
+        limit = max(0, int(max_redirects))
+        response = None
 
-        for _ in range(max_redirects):
-            resp = session.request(
-                method=method,
+        for _ in range(limit + 1):
+            self._validate_url(current_url)
+
+            response = session.request(
+                method=current_method,
                 url=current_url,
+                headers=current_headers,
+                params=current_params,
+                data=current_data,
+                json=current_json,
+                timeout=DEFAULT_TIMEOUT,
                 allow_redirects=False,
-                **kwargs,
             )
 
-            entry = {
+            chain.append({
                 "url": current_url,
-                "status_code": resp.status_code,
-                "headers": dict(resp.headers),
-            }
+                "method": current_method,
+                "status_code": response.status_code,
+                "headers": dict(response.headers),
+            })
 
-            chain.append(entry)
+            if not (response.is_redirect or response.is_permanent_redirect):
+                return response, chain, False
 
-            if resp.is_redirect or resp.is_permanent_redirect:
-                location = resp.headers.get("Location")
+            location = response.headers.get("Location")
 
-                if not location:
-                    break
+            if not location:
+                return response, chain, False
 
-                current_url = requests.compat.urljoin(current_url, location)
-                continue
+            next_url = requests.compat.urljoin(current_url, location)
+            self._validate_url(next_url)
 
-            return resp, chain
+            previous = urlparse(current_url)
+            following = urlparse(next_url)
+            cross_origin = (previous.scheme, previous.netloc) != (following.scheme, following.netloc)
 
-        return resp, chain
+            if response.status_code == 303 or (
+                cross_origin and response.status_code in (301, 302)
+            ):
+                current_method = "GET"
+                current_data = None
+                current_json = None
+
+            if cross_origin:
+                for name in list(current_headers):
+                    if name.lower() in ("authorization", "cookie", "proxy-authorization"):
+                        current_headers.pop(name)
+
+            current_params = None
+            current_url = next_url
+
+        return response, chain, True
 
     def request(
         self,
@@ -113,17 +176,14 @@ class HttpClient:
 
         try:
             if follow_redirects:
-                resp, chain = self._trace_redirects(
+                resp, chain, limit_reached = self._trace_redirects(
                     session=session,
                     method=method,
                     url=url,
-                    kwargs={
-                        "headers": headers,
-                        "params": params,
-                        "data": data,
-                        "json": json,
-                        "timeout": DEFAULT_TIMEOUT,
-                    },
+                    headers=headers,
+                    params=params,
+                    data=data,
+                    json_body=json,
                     max_redirects=max_redirects,
                 )
             else:
@@ -138,6 +198,7 @@ class HttpClient:
                     allow_redirects=False,
                 )
                 chain = []
+                limit_reached = False
 
             duration = round(time.time() - start, 4)
 
@@ -149,6 +210,7 @@ class HttpClient:
                 },
                 "final_url": resp.url,
                 "redirect_chain": chain,
+                "redirect_limit_reached": limit_reached,
                 "response": self._read_response(resp),
                 "timing": {
                     "seconds": duration,
