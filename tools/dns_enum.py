@@ -1,4 +1,6 @@
 import socket
+
+import dns.exception
 import dns.resolver
 
 
@@ -15,33 +17,106 @@ COMMON_SUBDOMAINS = [
     "vpn",
 ]
 
+RECORD_TIMEOUT = 5
+
+
+def _lookup(domain: str, rtype: str):
+    """Resolve one record type, returning ``(answers, error)``."""
+
+    resolver = dns.resolver.Resolver()
+    resolver.lifetime = RECORD_TIMEOUT
+    resolver.timeout = 3
+
+    try:
+        return list(resolver.resolve(domain, rtype, lifetime=RECORD_TIMEOUT)), None
+    except dns.resolver.NXDOMAIN:
+        return [], "nxdomain"
+    except dns.resolver.NoAnswer:
+        return [], None
+    except dns.resolver.NoNameservers:
+        return [], "nonameservers"
+    except dns.exception.Timeout:
+        return [], "timeout"
+    except Exception as exc:
+        return [], str(exc)
+
+
+def _record_error(result, rtype, error):
+    if error:
+        result["errors"][rtype.lower()] = error
+
+
+def _txt_value(record):
+    try:
+        return b"".join(record.strings).decode("utf-8", "replace")
+    except AttributeError:
+        return str(record).strip('"')
+
 
 def dns_lookup(domain: str) -> dict:
-    result = {"domain": domain, "a": [], "aaaa": [], "mx": [], "ns": []}
+    result = {
+        "domain": domain,
+        "a": [],
+        "aaaa": [],
+        "mx": [],
+        "ns": [],
+        "txt": [],
+        "caa": [],
+        "soa": None,
+        "errors": {},
+    }
 
-    try:
-        for rdata in dns.resolver.resolve(domain, "A"):
-            result["a"].append(str(rdata))
-    except Exception:
-        pass
+    answers, error = _lookup(domain, "A")
+    result["a"] = [str(rdata) for rdata in answers]
+    _record_error(result, "A", error)
 
-    try:
-        for rdata in dns.resolver.resolve(domain, "AAAA"):
-            result["aaaa"].append(str(rdata))
-    except Exception:
-        pass
+    answers, error = _lookup(domain, "AAAA")
+    result["aaaa"] = [str(rdata) for rdata in answers]
+    _record_error(result, "AAAA", error)
 
-    try:
-        for rdata in dns.resolver.resolve(domain, "MX"):
-            result["mx"].append(str(rdata.exchange))
-    except Exception:
-        pass
+    answers, error = _lookup(domain, "MX")
+    result["mx"] = sorted({
+        str(rdata.exchange).rstrip(".") or "."
+        for rdata in answers
+    })
+    _record_error(result, "MX", error)
 
-    try:
-        for rdata in dns.resolver.resolve(domain, "NS"):
-            result["ns"].append(str(rdata.target))
-    except Exception:
-        pass
+    answers, error = _lookup(domain, "NS")
+    result["ns"] = sorted(
+        (str(rdata.target).rstrip(".") for rdata in answers)
+    )
+    _record_error(result, "NS", error)
+
+    answers, error = _lookup(domain, "TXT")
+    result["txt"] = [_txt_value(rdata) for rdata in answers]
+    _record_error(result, "TXT", error)
+
+    answers, error = _lookup(domain, "CAA")
+    result["caa"] = [
+        {
+            "flags": rdata.flags,
+            "tag": rdata.tag.decode("ascii", "replace"),
+            "value": rdata.value.decode("ascii", "replace"),
+        }
+        for rdata in answers
+    ]
+    _record_error(result, "CAA", error)
+
+    answers, error = _lookup(domain, "SOA")
+
+    if answers:
+        soa = answers[0]
+        result["soa"] = {
+            "mname": str(soa.mname).rstrip("."),
+            "rname": str(soa.rname).rstrip("."),
+            "serial": soa.serial,
+            "refresh": soa.refresh,
+            "retry": soa.retry,
+            "expire": soa.expire,
+            "minimum": soa.minimum,
+        }
+
+    _record_error(result, "SOA", error)
 
     return result
 
@@ -59,21 +134,24 @@ def reverse_dns(ip: str) -> dict:
 def dns_enum_subdomains(domain: str) -> dict:
     """Basic subdomain enumeration using common wordlist."""
 
-    found = []
+    records = []
 
     for sub in COMMON_SUBDOMAINS:
         candidate = f"{sub}.{domain}"
 
-        try:
-            socket.gethostbyname(candidate)
-            found.append(candidate)
-        except Exception:
-            continue
+        answers, _ = _lookup(candidate, "A")
+
+        if answers:
+            records.append({
+                "subdomain": candidate,
+                "ips": [str(rdata) for rdata in answers],
+            })
 
     return {
         "domain": domain,
-        "subdomains": found,
-        "count": len(found),
+        "subdomains": [record["subdomain"] for record in records],
+        "records": records,
+        "count": len(records),
     }
 
 
