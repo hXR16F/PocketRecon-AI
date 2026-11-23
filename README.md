@@ -49,10 +49,15 @@ PocketRecon-AI is **cross-platform**, and runs on both **Linux and Windows** env
 - **Technology Fingerprinting** – CMS and framework detection
 - **HTTP Security Auditing** – Header analysis (HSTS, CSP, etc.)
 - **Web Content Extraction** – Structured data extraction from webpages
+- **Cookie Auditing** – Set-Cookie flags, prefixes, domain scope and lifetime on every redirect hop
+- **CORS Testing** – Origin reflection, null origin and preflight misconfiguration checks
+- **Third-party & SRI Inventory** – External resource map with Subresource Integrity coverage
+- **security.txt** – RFC 9116 discovery, contact harvesting and expiry validation
 
 ### Intelligence Gathering
 - **WHOIS Lookup** – Domain registration data retrieval
-- **DNS Enumeration** – Subdomain discovery and record analysis
+- **DNS Enumeration** – Subdomain discovery and A/AAAA/MX/NS/TXT/CAA/SOA analysis
+- **Email Authentication** – SPF, DMARC, DKIM, MTA-STS, TLS-RPT and DNSSEC posture
 - **CVE Lookup** – Passive vulnerability search via NVD
 - **IP Reputation** – AbuseIPDB integration for threat intelligence
 - **Web Search** – Lightweight DuckDuckGo searching
@@ -61,6 +66,11 @@ PocketRecon-AI is **cross-platform**, and runs on both **Linux and Windows** env
 - **MCP Server** – Native Model Context Protocol support
 - **Works with**: LM Studio, VS Code, Cursor, Ollama, and any MCP-compatible client
 - **Automated security workflows** via conversational interface
+
+### Safety & Control
+- **Scope Allowlist** – Operator-defined host/CIDR allowlist enforced on every active tool
+- **Read-only Tool Hints** – MCP annotations mark which tools can modify remote state
+- **Health Checks** – Backend status, endpoint inventory and active scope state
 
 ---
 
@@ -198,6 +208,62 @@ All tools are exposed to your LLM via the MCP protocol and map to backend API en
 | `abuseipdb_checker` | IP reputation check using AbuseIPDB | `ip` | `POST /api/abuseipdb_checker` |
 | `visit_website` | Extract structured content from webpage | `url`, `max_links`, `content_limit`, `timeout` | `POST /api/visit_website` |
 | `web_search` | Lightweight web search using DuckDuckGo | `query`, `limit` | `POST /api/web_search` |
+| `cookie_audit` | Audit Set-Cookie flags, prefixes, scope and lifetime | `url`, `timeout` | `POST /api/cookies` |
+| `cors_test` | Probe origin reflection, null origin and preflight handling | `url`, `timeout` | `POST /api/cors` |
+| `email_security` | SPF, DMARC, DKIM, MTA-STS, TLS-RPT and DNSSEC posture | `domain` | `POST /api/email_security` |
+| `security_txt` | Discover and validate RFC 9116 security.txt | `url`, `timeout` | `POST /api/security_txt` |
+| `thirdparty_inventory` | Third-party resource and SRI inventory | `url`, `max_resources`, `timeout` | `POST /api/thirdparty` |
+| `health_check` | Backend status, version, endpoints and scope state | – | `GET /api/health` |
+| `scope_check` | Check whether a target is inside the allowlist | `target` | `POST /api/scope/check` |
+| `scope_list` | Read the active allowlist (read-only) | – | `GET /api/scope/list` |
+
+---
+
+## Scope Enforcement
+
+Active tools can be constrained to an operator-defined allowlist. The model can
+check and read the allowlist, but no MCP tool can widen it.
+
+Create a rules file (one entry per line, `#` comments allowed):
+
+```text
+example.com
+*.corp.example
+10.0.0.0/8
+203.0.113.7
+```
+
+Start the backend with it:
+
+```bash
+python pocket_recon_server.py --scope-file scope.txt
+```
+
+or set `POCKETRECON_SCOPE` (comma-separated) or `POCKETRECON_SCOPE_FILE`.
+A bare domain also matches its subdomains; prefix `=` for an exact host.
+Targets for CIDR scans must be fully contained in an allowed network.
+When no allowlist is configured, enforcement stays off and the previous
+behaviour is unchanged. Out-of-scope requests receive HTTP 403 before the
+tool runs.
+
+For a network MCP endpoint instead of stdio:
+
+```bash
+python pocket_recon_mcp.py --transport http --host 127.0.0.1 --port 8765
+```
+
+---
+
+## Testing
+
+The offline suite uses only the Python standard library; no network access is required:
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
+It covers the new tools against local fixture servers, the scope matcher, the
+backend HTTP contract and the MCP tool registration/annotations.
 
 ---
 
@@ -205,8 +271,9 @@ All tools are exposed to your LLM via the MCP protocol and map to backend API en
 
 1. **Network Isolation**: Run PocketRecon-AI in an isolated network segment
 2. **Access Control**: Restrict backend API to localhost or trusted IPs
-3. **Logging**: Enable audit logging for all tool executions
-4. **Updates**: Keep system tools (Nmap, etc.) updated regularly
+3. **Scope Allowlist**: Use `--scope-file` so no tool can leave authorized targets
+4. **Logging**: Enable audit logging for all tool executions
+5. **Updates**: Keep system tools (Nmap, etc.) updated regularly
 
 ---
 
