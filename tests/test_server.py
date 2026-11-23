@@ -1,0 +1,124 @@
+import contextlib
+import os
+import unittest
+
+from pocket_recon_server import app
+
+
+@contextlib.contextmanager
+def scope_env(**values):
+    keys = ("POCKETRECON_SCOPE", "POCKETRECON_SCOPE_FILE")
+    previous = {key: os.environ.get(key) for key in keys}
+
+    for key in keys:
+        os.environ.pop(key, None)
+    os.environ.update(values)
+
+    try:
+        yield
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+class ServerTests(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_health_reports_endpoints_and_scope(self):
+        response = self.client.get("/api/health")
+        body = response.get_json()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(body["success"])
+        self.assertEqual(body["result"]["status"], "ok")
+        self.assertIn("/api/cookies", body["result"]["endpoints"])
+        self.assertIn("/api/thirdparty", body["result"]["endpoints"])
+        self.assertIn("/api/scope/check", body["result"]["endpoints"])
+        self.assertFalse(body["result"]["scope"]["enforced"])
+
+    def test_missing_fields_return_400(self):
+        cases = (
+            ("/api/ping", {}),
+            ("/api/nmap", {}),
+            ("/api/netcat", {"target": "example.com"}),
+            ("/api/traceroute", {}),
+            ("/api/whois", {}),
+            ("/api/curl", {}),
+            ("/api/dirbuster", {}),
+            ("/api/http_request", {"method": "GET"}),
+            ("/api/whatweb", {}),
+            ("/api/dns_enum", {}),
+            ("/api/header_security_audit", {}),
+            ("/api/cookies", {}),
+            ("/api/cors", {}),
+            ("/api/email_security", {}),
+            ("/api/security_txt", {}),
+            ("/api/thirdparty", {}),
+            ("/api/cve_lookup", {}),
+            ("/api/abuseipdb_checker", {}),
+            ("/api/visit_website", {}),
+            ("/api/web_search", {}),
+        )
+
+        for path, payload in cases:
+            with self.subTest(path=path):
+                response = self.client.post(path, json=payload)
+                self.assertEqual(response.status_code, 400)
+                body = response.get_json()
+                self.assertFalse(body["success"])
+                self.assertIn("Missing required field", body["error"])
+
+    def test_scope_check_without_allowlist(self):
+        with scope_env():
+            response = self.client.post("/api/scope/check", json={"target": "anything.test"})
+
+        body = response.get_json()["result"]
+        self.assertTrue(body["allowed"])
+        self.assertFalse(body["enforced"])
+
+    def test_scope_enforcement_blocks_out_of_scope_target(self):
+        with scope_env(POCKETRECON_SCOPE="example.com"):
+            response = self.client.post("/api/ping", json={"target": "evil.test"})
+
+        self.assertEqual(response.status_code, 403)
+        body = response.get_json()
+        self.assertFalse(body["success"])
+        self.assertFalse(body["scope"]["allowed"])
+
+    def test_scope_enforcement_allows_in_scope_target(self):
+        with scope_env(POCKETRECON_SCOPE="example.com"):
+            response = self.client.post("/api/ping", json={"target": "sub.example.com"})
+
+        self.assertNotEqual(response.status_code, 403)
+
+    def test_scope_list_reads_allowlist(self):
+        with scope_env(POCKETRECON_SCOPE="example.com,10.0.0.0/8"):
+            response = self.client.get("/api/scope/list")
+
+        body = response.get_json()["result"]
+        self.assertTrue(body["enforced"])
+        self.assertEqual(body["count"], 2)
+
+    def test_invalid_scope_rule_is_reported(self):
+        with scope_env(POCKETRECON_SCOPE="bad rule!"):
+            response = self.client.post("/api/scope/check", json={"target": "example.com"})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("invalid", response.get_json()["error"].lower())
+
+    def test_health_is_exempt_from_scope(self):
+        with scope_env(POCKETRECON_SCOPE="example.com"):
+            response = self.client.get("/api/health")
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_unknown_route_is_404(self):
+        self.assertEqual(self.client.post("/api/nope", json={}).status_code, 404)
+
+
+if __name__ == "__main__":
+    unittest.main()

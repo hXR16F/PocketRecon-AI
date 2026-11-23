@@ -1,12 +1,14 @@
 import os
 import sys
+import time
 import logging
 import argparse
 import traceback
-import subprocess
-from typing import Dict, Any
+from typing import Any, Dict
 
 from flask import Flask, request, jsonify
+
+from tools.scope import ScopeError, check_scope, extract_target, list_scope
 
 logging.basicConfig(
     level=logging.INFO,
@@ -20,6 +22,14 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_HOST = "0.0.0.0"
 DEFAULT_PORT = 5005
+APP_VERSION = "1.1.0"
+START_TIME = time.time()
+
+SCOPE_EXEMPT = {
+    "/api/health",
+    "/api/scope/check",
+    "/api/scope/list",
+}
 
 app = Flask(__name__)
 
@@ -31,11 +41,107 @@ def success(result):
     })
 
 
-def failure(error):
+def failure(error, status=500):
     return jsonify({
         "success": False,
         "error": str(error)
-    }), 500
+    }), status
+
+
+def require(data: Dict[str, Any], *fields: str):
+    """Return the first missing field name, or None."""
+
+    for field in fields:
+        if data.get(field) in (None, ""):
+            return field
+
+    return None
+
+
+@app.before_request
+def enforce_scope():
+    """Reject active tools whose target is outside the operator's allowlist."""
+
+    if not request.path.startswith("/api/") or request.path in SCOPE_EXEMPT:
+        return None
+
+    payload = request.get_json(silent=True) or {}
+    target = extract_target(payload)
+
+    if not target:
+        return None
+
+    try:
+        verdict = check_scope(target)
+    except ScopeError as exc:
+        logger.error("scope configuration error: %s", exc)
+        return jsonify({
+            "success": False,
+            "error": f"invalid scope configuration: {exc}"
+        }), 500
+
+    if not verdict["allowed"]:
+        return jsonify({
+            "success": False,
+            "error": verdict["reason"],
+            "scope": verdict
+        }), 403
+
+    return None
+
+
+@app.route("/api/health", methods=["GET"])
+def api_health():
+    try:
+        endpoints = sorted(
+            rule.rule for rule in app.url_map.iter_rules()
+            if rule.rule.startswith("/api/")
+        )
+
+        return success({
+            "status": "ok",
+            "version": APP_VERSION,
+            "uptime_seconds": round(time.time() - START_TIME, 1),
+            "endpoints": endpoints,
+            "scope": list_scope(),
+        })
+
+    except Exception as e:
+        logger.error(traceback.format_exc())
+        return failure(e)
+
+
+@app.route("/api/scope/check", methods=["POST"])
+def api_scope_check():
+    try:
+        data = request.json or {}
+
+        missing = require(data, "target")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
+
+        return success(check_scope(data["target"]))
+
+    except ScopeError as e:
+        return failure(e, 400)
+
+    except Exception as e:
+        logger.error(traceback.format_exc())
+        return failure(e)
+
+
+@app.route("/api/scope/list", methods=["GET", "POST"])
+def api_scope_list():
+    try:
+        return success(list_scope())
+
+    except ScopeError as e:
+        return failure(e, 400)
+
+    except Exception as e:
+        logger.error(traceback.format_exc())
+        return failure(e)
 
 
 @app.route("/api/ping", methods=["POST"])
@@ -45,9 +151,14 @@ def api_ping():
 
         data = request.json or {}
 
+        missing = require(data, "target")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
+
         result = ping_target(
             target=data["target"],
-            count=data.get("count", 4)
+            count=data.get("count", 1)
         )
 
         return success(result)
@@ -64,8 +175,10 @@ def api_nmap():
 
         data = request.json or {}
 
-        if "target" not in data:
-            return failure(ValueError("Missing required field: target"))
+        missing = require(data, "target")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
 
         result = run_nmap(
             target=data["target"],
@@ -84,7 +197,6 @@ def api_nmap():
         return success(result)
 
     except Exception as e:
-        import traceback
         logger.error(traceback.format_exc())
         return failure(str(e))
 
@@ -95,6 +207,11 @@ def api_netcat():
         from tools.netcat import netcat_connect
 
         data = request.json or {}
+
+        missing = require(data, "target", "port")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
 
         result = netcat_connect(
             target=data["target"],
@@ -116,6 +233,11 @@ def api_traceroute():
 
         data = request.json or {}
 
+        missing = require(data, "target")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
+
         result = trace_route(
             target=data["target"]
         )
@@ -134,6 +256,11 @@ def api_whois():
 
         data = request.json or {}
 
+        missing = require(data, "domain")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
+
         result = whois_lookup(
             domain=data["domain"]
         )
@@ -151,6 +278,11 @@ def api_curl():
         from tools.curl import curl_request
 
         data = request.json or {}
+
+        missing = require(data, "url")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
 
         result = curl_request(
             url=data["url"],
@@ -185,6 +317,11 @@ def api_dirbuster():
 
         data = request.json or {}
 
+        missing = require(data, "target")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
+
         result = dirbuster_scan(
             target=data["target"]
         )
@@ -202,6 +339,11 @@ def api_http_request():
         from tools.http_client import HttpClient
 
         data = request.json or {}
+
+        missing = require(data, "method", "url")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
 
         client = HttpClient()
 
@@ -230,6 +372,11 @@ def api_whatweb():
 
         data = request.json or {}
 
+        missing = require(data, "target")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
+
         result = run_whatweb(
             target=data["target"]
         )
@@ -247,6 +394,11 @@ def api_dns_enum():
         from tools.dns_enum import dns_enum
 
         data = request.json or {}
+
+        missing = require(data, "domain")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
 
         result = dns_enum(
             data["domain"]
@@ -266,18 +418,141 @@ def api_header_security_audit():
 
         data = request.json or {}
 
-        url = data.get("url")
+        missing = require(data, "url")
 
-        if not url:
-            return failure("Missing 'url' parameter"), 400
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
 
-        result = header_security_audit(url)
+        result = header_security_audit(
+            url=data["url"],
+            method=data.get("method", "GET"),
+        )
 
         return success(result)
 
     except Exception as e:
         logger.error(traceback.format_exc())
-        return failure(str(e)), 500
+        return failure(str(e))
+
+
+@app.route("/api/cookies", methods=["POST"])
+def api_cookies():
+    try:
+        from tools.cookies import cookie_audit
+
+        data = request.json or {}
+
+        missing = require(data, "url")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
+
+        result = cookie_audit(
+            url=data["url"],
+            timeout=data.get("timeout", 10),
+        )
+
+        return success(result)
+
+    except Exception as e:
+        logger.error(traceback.format_exc())
+        return failure(e)
+
+
+@app.route("/api/cors", methods=["POST"])
+def api_cors():
+    try:
+        from tools.cors import cors_test
+
+        data = request.json or {}
+
+        missing = require(data, "url")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
+
+        result = cors_test(
+            url=data["url"],
+            timeout=data.get("timeout", 10),
+        )
+
+        return success(result)
+
+    except Exception as e:
+        logger.error(traceback.format_exc())
+        return failure(e)
+
+
+@app.route("/api/email_security", methods=["POST"])
+def api_email_security():
+    try:
+        from tools.email_security import email_security
+
+        data = request.json or {}
+
+        missing = require(data, "domain")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
+
+        result = email_security(
+            domain=data["domain"],
+        )
+
+        return success(result)
+
+    except Exception as e:
+        logger.error(traceback.format_exc())
+        return failure(e)
+
+
+@app.route("/api/security_txt", methods=["POST"])
+def api_security_txt():
+    try:
+        from tools.security_txt import security_txt
+
+        data = request.json or {}
+
+        missing = require(data, "url")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
+
+        result = security_txt(
+            url=data["url"],
+            timeout=data.get("timeout", 10),
+        )
+
+        return success(result)
+
+    except Exception as e:
+        logger.error(traceback.format_exc())
+        return failure(e)
+
+
+@app.route("/api/thirdparty", methods=["POST"])
+def api_thirdparty():
+    try:
+        from tools.thirdparty import thirdparty_inventory
+
+        data = request.json or {}
+
+        missing = require(data, "url")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
+
+        result = thirdparty_inventory(
+            url=data["url"],
+            max_resources=data.get("max_resources", 200),
+            timeout=data.get("timeout", 10),
+        )
+
+        return success(result)
+
+    except Exception as e:
+        logger.error(traceback.format_exc())
+        return failure(e)
 
 
 @app.route("/api/cve_lookup", methods=["POST"])
@@ -286,6 +561,11 @@ def api_cve_lookup():
         from tools.cve_lookup import cve_lookup
 
         data = request.json or {}
+
+        missing = require(data, "product")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
 
         result = cve_lookup(
             product=data["product"],
@@ -306,6 +586,11 @@ def api_abuseipdb_checker():
 
         data = request.json or {}
 
+        missing = require(data, "ip")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
+
         result = abuseipdb_check(
             data["ip"]
         )
@@ -324,8 +609,10 @@ def api_visit_website():
 
         data = request.json or {}
 
-        if "url" not in data:
-            return failure(ValueError("Missing required field: url"))
+        missing = require(data, "url")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
 
         result = visit_website(
             url=data["url"],
@@ -348,8 +635,10 @@ def api_web_search():
 
         data = request.json or {}
 
-        if "query" not in data:
-            return failure(ValueError("Missing required field: query"))
+        missing = require(data, "query")
+
+        if missing:
+            return failure(f"Missing required field: {missing}", 400)
 
         result = web_search(
             query=data["query"],
@@ -378,20 +667,38 @@ def parse_args():
         default=DEFAULT_PORT
     )
 
+    parser.add_argument(
+        "--scope-file",
+        type=str,
+        default=None,
+        help="Allowlist file; every active tool is limited to its entries."
+    )
+
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
 
+    if args.scope_file:
+        os.environ["POCKETRECON_SCOPE_FILE"] = args.scope_file
+
     logger.info(
         f"Starting PocketRecon-AI API server on {args.host}:{args.port}"
     )
 
+    scope = list_scope()
+
+    if scope["enforced"]:
+        logger.info("Scope enforcement enabled (%s rules from %s)", scope["count"], scope["source"])
+    else:
+        logger.info("No scope allowlist configured; all targets are allowed")
+
     app.run(
         host=args.host,
         port=args.port,
-        debug=False
+        debug=False,
+        threaded=True
     )
 
 
