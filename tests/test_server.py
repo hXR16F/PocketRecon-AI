@@ -1,27 +1,7 @@
-import contextlib
-import os
 import unittest
 
 from pocket_recon_server import app
-
-
-@contextlib.contextmanager
-def scope_env(**values):
-    keys = ("POCKETRECON_SCOPE", "POCKETRECON_SCOPE_FILE")
-    previous = {key: os.environ.get(key) for key in keys}
-
-    for key in keys:
-        os.environ.pop(key, None)
-    os.environ.update(values)
-
-    try:
-        yield
-    finally:
-        for key, value in previous.items():
-            if value is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = value
+from tests.support import scope_env
 
 
 class ServerTests(unittest.TestCase):
