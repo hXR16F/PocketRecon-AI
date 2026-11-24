@@ -15,6 +15,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from tools.scope import is_allowed
+
 try:
     from latest_user_agents import get_random_user_agent
 
@@ -25,9 +27,45 @@ except Exception:
     UA = "Mozilla/5.0"
 
 TIMEOUT = 10
+MAX_REDIRECTS = 5
 MAX_AGE_CHROMIUM_CAP = 400 * 24 * 60 * 60
 SESSION_NAME = re.compile(r"(sess|auth|token|jwt|login|remember|sid)", re.IGNORECASE)
 CSRF_NAME = re.compile(r"(csrf|xsrf)", re.IGNORECASE)
+
+
+def _fetch(url, timeout):
+    """Fetch every hop manually so redirects cannot leave the allowlist."""
+
+    hops = []
+    blocked = None
+    current = url
+
+    for _ in range(MAX_REDIRECTS + 1):
+        response = requests.get(
+            current,
+            timeout=timeout,
+            allow_redirects=False,
+            headers={"User-Agent": UA, "Accept": "text/html,*/*"},
+        )
+        hops.append(response)
+
+        if not (response.is_redirect or response.is_permanent_redirect):
+            break
+
+        location = response.headers.get("Location")
+
+        if not location:
+            break
+
+        next_url = requests.compat.urljoin(current, location)
+
+        if not is_allowed(next_url):
+            blocked = next_url
+            break
+
+        current = next_url
+
+    return hops, blocked
 
 
 def _severity_finding(severity, issue, recommendation, evidence=None):
@@ -225,16 +263,11 @@ def cookie_audit(url: str, timeout: int = TIMEOUT) -> dict:
     start = time.time()
 
     try:
-        response = requests.get(
-            url,
-            timeout=timeout,
-            allow_redirects=True,
-            headers={"User-Agent": UA, "Accept": "text/html,*/*"},
-        )
+        hops, blocked = _fetch(url, timeout)
     except Exception as exc:
         return {"url": url, "error": str(exc)}
 
-    hops = list(response.history) + [response]
+    response = hops[-1]
     cookies = []
     seen_headers = 0
 
@@ -268,6 +301,8 @@ def cookie_audit(url: str, timeout: int = TIMEOUT) -> dict:
         "status_code": response.status_code,
         "set_cookie_headers": seen_headers,
         "cookie_count": len(cookies),
+        "redirect_count": len(hops) - 1,
+        "redirect_blocked": blocked,
         "cookies": cookies,
         "findings": findings,
         "summary": {"total": len(findings), **summary},

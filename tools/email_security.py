@@ -296,7 +296,7 @@ def _analyse_mta_sts(domain, findings):
     policy = {"url": policy_url}
 
     try:
-        response = requests.get(policy_url, timeout=TIMEOUT, allow_redirects=True)
+        response = requests.get(policy_url, timeout=TIMEOUT, allow_redirects=False)
         policy.update({"status_code": response.status_code, "final_url": response.url})
 
         if urlparse(response.url).hostname != f"mta-sts.{domain}":

@@ -220,6 +220,19 @@ def list_scope():
     }
 
 
+def is_allowed(target):
+    """Boolean wrapper used by tools that re-check redirect hops.
+
+    Invalid configuration fails closed so a broken allowlist never silently
+    turns into an open one.
+    """
+
+    try:
+        return check_scope(target)["allowed"]
+    except ScopeError:
+        return False
+
+
 def extract_target(payload):
     """Pick the first target-bearing field from a request body."""
 

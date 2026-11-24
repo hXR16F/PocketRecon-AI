@@ -5,6 +5,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from tools.scope import check_scope
+
 
 DEFAULT_TIMEOUT = 8
 MAX_RESPONSE_SIZE = 2_000_000  # 2MB
@@ -136,6 +138,13 @@ class HttpClient:
             next_url = requests.compat.urljoin(current_url, location)
             self._validate_url(next_url)
 
+            redirect_scope = check_scope(next_url)
+
+            if not redirect_scope["allowed"]:
+                raise ValueError(
+                    f"redirect blocked by scope: {next_url}"
+                )
+
             previous = urlparse(current_url)
             following = urlparse(next_url)
             cross_origin = (previous.scheme, previous.netloc) != (following.scheme, following.netloc)
@@ -168,6 +177,18 @@ class HttpClient:
         follow_redirects: bool = True,
         max_redirects: int = MAX_REDIRECTS,
     ) -> dict:
+        scope = check_scope(url)
+
+        if not scope["allowed"]:
+            return {
+                "request": {
+                    "method": method,
+                    "url": url,
+                },
+                "error": scope["reason"],
+                "scope": scope,
+            }
+
         self._validate_url(url)
 
         session = requests.Session()

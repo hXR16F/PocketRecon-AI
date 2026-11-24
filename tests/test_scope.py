@@ -1,35 +1,17 @@
-import contextlib
 import os
 import tempfile
 import unittest
 
+from tests.support import scope_env
 from tools.scope import (
     ScopeError,
     check_scope,
     extract_host,
     extract_target,
+    is_allowed,
     is_enforced,
     list_scope,
 )
-
-
-@contextlib.contextmanager
-def scope_env(**values):
-    keys = ("POCKETRECON_SCOPE", "POCKETRECON_SCOPE_FILE")
-    previous = {key: os.environ.get(key) for key in keys}
-
-    for key in keys:
-        os.environ.pop(key, None)
-    os.environ.update(values)
-
-    try:
-        yield
-    finally:
-        for key, value in previous.items():
-            if value is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = value
 
 
 class ScopeDisabledTests(unittest.TestCase):
@@ -133,6 +115,17 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(extract_host("https://example.com/path")[1], "example.com")
         self.assertEqual(extract_host("example.com:443")[1], "example.com")
         self.assertEqual(extract_host("10.0.0.1")[0], "ip")
+
+
+class AllowedWrapperTests(unittest.TestCase):
+    def test_boolean_wrapper(self):
+        with scope_env(POCKETRECON_SCOPE="example.com"):
+            self.assertTrue(is_allowed("api.example.com"))
+            self.assertFalse(is_allowed("evil.test"))
+
+    def test_invalid_configuration_fails_closed(self):
+        with scope_env(POCKETRECON_SCOPE="bad rule!"):
+            self.assertFalse(is_allowed("example.com"))
 
 
 if __name__ == "__main__":

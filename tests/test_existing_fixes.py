@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import requests
 
-from tests.support import local_server
+from tests.support import local_server, scope_env
 from tools.curl import curl_request
 from tools.dns_enum import dns_lookup
 from tools.header_security_audit import header_security_audit
@@ -126,6 +126,26 @@ class HttpClientRegressionTests(unittest.TestCase):
 
         self.assertNotIn("error", result)
         self.assertIsNone(captured["authorization"])
+
+    def test_initial_target_outside_scope_is_rejected(self):
+        with scope_env(POCKETRECON_SCOPE="example.com"):
+            result = HttpClient(allow_private_networks=True).request(
+                "GET", "http://127.0.0.1:9/"
+            )
+
+        self.assertIn("not covered", result["error"])
+
+    def test_redirect_outside_scope_is_rejected(self):
+        def redirect(handler):
+            return 302, [("Location", "http://blocked.example/")], b""
+
+        with local_server({"/out": redirect}) as base:
+            with scope_env(POCKETRECON_SCOPE="127.0.0.1"):
+                result = HttpClient(allow_private_networks=True).request(
+                    "GET", base + "/out"
+                )
+
+        self.assertIn("redirect blocked by scope", result["error"])
 
 
 class FakeWebResponse:

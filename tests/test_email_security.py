@@ -119,6 +119,17 @@ class EmailSecurityTests(unittest.TestCase):
         findings = {finding["issue"]: finding["severity"] for finding in result["findings"]}
         self.assertEqual(findings["MTA-STS is still in testing mode"], "low")
 
+    def test_mta_sts_redirect_is_not_followed(self):
+        policy = SimpleNamespace(
+            url="https://mta-sts.example.com/.well-known/mta-sts.txt",
+            status_code=302,
+            text="",
+        )
+        result = run_check(policy=policy)
+
+        findings = {finding["issue"]: finding["severity"] for finding in result["findings"]}
+        self.assertEqual(findings["MTA-STS policy is not reachable"], "medium")
+
     def test_null_mx_is_informational(self):
         result = run_check(null_mx=True)
 

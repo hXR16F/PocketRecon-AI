@@ -12,6 +12,8 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import requests
 
+from tools.scope import is_allowed
+
 try:
     from latest_user_agents import get_random_user_agent
 
@@ -23,6 +25,7 @@ except Exception:
 
 TIMEOUT = 10
 MAX_RESOURCES = 200
+MAX_REDIRECTS = 5
 MAX_BODY = 5_000_000
 
 RESOURCE_ATTRS = {
@@ -138,6 +141,38 @@ def _is_skippable(value):
     )
 
 
+def _fetch_page(url, timeout):
+    """Fetch the page manually so redirects cannot leave the allowlist."""
+
+    current = url
+    response = None
+
+    for _ in range(MAX_REDIRECTS + 1):
+        response = requests.get(
+            current,
+            timeout=timeout,
+            allow_redirects=False,
+            headers={"User-Agent": UA, "Accept": "text/html,*/*"},
+        )
+
+        if not (response.is_redirect or response.is_permanent_redirect):
+            return response, None
+
+        location = response.headers.get("Location")
+
+        if not location:
+            return response, None
+
+        next_url = requests.compat.urljoin(current, location)
+
+        if not is_allowed(next_url):
+            return response, next_url
+
+        current = next_url
+
+    return response, None
+
+
 def thirdparty_inventory(url: str, max_resources: int = MAX_RESOURCES, timeout: int = TIMEOUT) -> dict:
     """Inventory external resources referenced by a single page."""
 
@@ -148,14 +183,16 @@ def thirdparty_inventory(url: str, max_resources: int = MAX_RESOURCES, timeout: 
         return {"url": url, "error": "url must be an absolute http(s) URL"}
 
     try:
-        response = requests.get(
-            url,
-            timeout=timeout,
-            allow_redirects=True,
-            headers={"User-Agent": UA, "Accept": "text/html,*/*"},
-        )
+        response, blocked = _fetch_page(url, timeout)
     except Exception as exc:
         return {"url": url, "error": str(exc)}
+
+    if blocked:
+        return {
+            "url": url,
+            "error": f"redirect to {blocked} is outside the configured scope",
+            "redirect_blocked": blocked,
+        }
 
     body = response.content[:MAX_BODY]
     try:

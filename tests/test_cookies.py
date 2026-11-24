@@ -2,7 +2,7 @@ import json
 import unittest
 from http.cookies import SimpleCookie
 
-from tests.support import local_server
+from tests.support import local_server, scope_env
 from tools.cookies import _audit_cookie, cookie_audit
 
 
@@ -18,6 +18,13 @@ def _cookies_route(handler):
 def _redirect_route(handler):
     return 302, [
         ("Location", "/cookies"),
+        ("Set-Cookie", "hop=1; Path=/; Secure; HttpOnly; SameSite=Strict"),
+    ], b""
+
+
+def _out_of_scope_redirect(handler):
+    return 302, [
+        ("Location", "http://blocked.example/cookies"),
         ("Set-Cookie", "hop=1; Path=/; Secure; HttpOnly; SameSite=Strict"),
     ], b""
 
@@ -70,6 +77,15 @@ class CookieAuditTests(unittest.TestCase):
         names = [cookie["name"] for cookie in result["cookies"]]
         self.assertIn("hop", names)
         self.assertIn("sessionid", names)
+
+    def test_redirect_outside_scope_is_not_followed(self):
+        with local_server({"/out": _out_of_scope_redirect}) as base:
+            with scope_env(POCKETRECON_SCOPE="127.0.0.1"):
+                result = cookie_audit(base + "/out")
+
+        self.assertEqual(result["redirect_blocked"], "http://blocked.example/cookies")
+        self.assertEqual(result["redirect_count"], 0)
+        self.assertEqual([cookie["name"] for cookie in result["cookies"]], ["hop"])
 
     def test_samesite_none_without_secure_is_high(self):
         jar = SimpleCookie()

@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from tests.support import local_server
+from tests.support import local_server, scope_env
 from tools.thirdparty import _redact, _registrable, thirdparty_inventory
 
 
@@ -30,6 +30,8 @@ class FakeResponse:
         self.encoding = encoding
         self.content = text.encode("utf-8")
         self.headers = {}
+        self.is_redirect = False
+        self.is_permanent_redirect = False
 
 
 class ThirdPartyInventoryTests(unittest.TestCase):
@@ -88,6 +90,17 @@ class ThirdPartyInventoryTests(unittest.TestCase):
 
         issues = {finding["issue"] for finding in result["findings"]}
         self.assertIn("HTTPS page loads plaintext HTTP resources", issues)
+
+    def test_redirect_outside_scope_is_blocked(self):
+        def redirect(handler):
+            return 302, [("Location", "http://blocked.example/page")], b""
+
+        with local_server({"/out": redirect}) as base:
+            with scope_env(POCKETRECON_SCOPE="127.0.0.1"):
+                result = thirdparty_inventory(base + "/out")
+
+        self.assertIn("outside the configured scope", result["error"])
+        self.assertEqual(result["redirect_blocked"], "http://blocked.example/page")
 
     def test_malformed_integrity_is_flagged(self):
         html = """<html><head>
