@@ -246,6 +246,11 @@ When no allowlist is configured, enforcement stays off and the previous
 behaviour is unchanged. Out-of-scope requests receive HTTP 403 before the
 tool runs.
 
+The built-in HTTP tools re-check every redirect hop and stop when a hop
+leaves the allowlist. `curl` with `follow_redirects=true` is the exception:
+redirects are delegated to the curl binary, so use `http_request` with
+`follow_redirects=false` when strict scope matters.
+
 For a network MCP endpoint instead of stdio:
 
 ```bash
