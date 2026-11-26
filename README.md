@@ -53,9 +53,10 @@ PocketRecon-AI is **cross-platform**, and runs on both **Linux and Windows** env
 - **CORS Testing** – Origin reflection, null origin and preflight misconfiguration checks
 - **Third-party & SRI Inventory** – External resource map with Subresource Integrity coverage
 - **security.txt** – RFC 9116 discovery, contact harvesting and expiry validation
+- **Browser-like Requests** – every outbound HTTP call picks a fresh randomized desktop or mobile User-Agent
 
 ### Intelligence Gathering
-- **WHOIS Lookup** – Domain registration data retrieval
+- **WHOIS Lookup** – Domain registration data retrieval, with an RDAP fallback for registries that do not answer on port 43 (such as `.dev`)
 - **DNS Enumeration** – Subdomain discovery and A/AAAA/MX/NS/TXT/CAA/SOA analysis
 - **Email Authentication** – SPF, DMARC, DKIM, MTA-STS, TLS-RPT and DNSSEC posture
 - **CVE Lookup** – Passive vulnerability search via NVD
@@ -197,7 +198,7 @@ All tools are exposed to your LLM via the MCP protocol and map to backend API en
 | `nmap` | Network scanning (ports, OS detection, NSE scripts, etc.) | `target`, `ports`, `scan_type`, `scripts`, `os_detection`, `service_detection`, `script_scan`, `script_args`, `top_ports_count`, `timing`, `extra_args` | `POST /api/nmap` |
 | `netcat` | TCP connectivity and raw socket interaction | `target`, `port`, `data` | `POST /api/netcat` |
 | `traceroute` | Trace network route to destination | `target` | `POST /api/traceroute` |
-| `whois` | Retrieve domain registration data | `domain` | `POST /api/whois` |
+| `whois` | Retrieve domain registration data (WHOIS, RDAP fallback) | `domain` | `POST /api/whois` |
 | `curl` | Perform customizable HTTP requests using curl | `url`, `method`, `data`, `json_body`, `headers`, `query_params`, `cookies`, `follow_redirects`, `timeout`, `connect_timeout`, `verbose`, `extra_args` | `POST /api/curl` |
 | `dirbuster` | Web directory brute-force enumeration | `target` | `POST /api/dirbuster` |
 | `http_request` | Advanced HTTP interaction with redirect control | `method`, `url`, `headers`, `params`, `data`, `json`, `follow_redirects`, `max_redirects` | `POST /api/http_request` |
