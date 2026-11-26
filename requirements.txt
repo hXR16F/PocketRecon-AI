@@ -3,5 +3,4 @@ fastmcp==3.2.4
 requests>=2.34.0
 python-whois>=0.9.6
 whatweb>=0.0.8
-latest-user-agents>=0.0.5
 dnspython>=2.6.0
