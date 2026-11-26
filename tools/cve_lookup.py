@@ -2,6 +2,8 @@ import re
 
 import requests
 
+from tools import random_user_agent
+
 
 NVD_API = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 
@@ -26,6 +28,7 @@ def cve_lookup(
         resp = requests.get(
             NVD_API,
             params={"keywordSearch": query, "resultsPerPage": limit},
+            headers={"User-Agent": random_user_agent(), "Accept": "application/json"},
             timeout=10,
         )
 

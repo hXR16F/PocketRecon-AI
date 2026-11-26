@@ -3,14 +3,7 @@ from typing import Optional, List, Dict, Any
 
 import requests
 
-try:
-    from latest_user_agents import get_random_user_agent
-
-    UA = get_random_user_agent()
-    if not isinstance(UA, str):
-        UA = "Mozilla/5.0"
-except (ImportError, Exception):
-    UA = "Mozilla/5.0"
+from tools import random_user_agent
 
 
 def _extract_domain(url: str) -> str:
@@ -80,7 +73,7 @@ def visit_website(
             domain = _extract_domain(target_url)
 
             headers = {
-                "User-Agent": UA,
+                "User-Agent": random_user_agent(),
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
                 "Accept-Language": "en-US,en;q=0.9",
                 "Referer": f"https://{domain}/",

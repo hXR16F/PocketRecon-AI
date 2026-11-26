@@ -7,14 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
 
-try:
-    from latest_user_agents import get_random_user_agent
-
-    UA = get_random_user_agent()
-    if not isinstance(UA, str):
-        UA = "Mozilla/5.0"
-except (ImportError, Exception):
-    UA = "Mozilla/5.0"
+from tools import random_user_agent
 
 
 MAX_THREADS = 10
@@ -91,7 +84,7 @@ def dirbuster_scan(target: str) -> Dict:
 
     session = requests.Session()
     session.headers.update({
-        "User-Agent": UA,
+        "User-Agent": random_user_agent(),
         "Accept": "*/*",
         "Connection": "keep-alive",
     })

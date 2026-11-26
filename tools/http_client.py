@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 
 import requests
 
+from tools import random_user_agent
 from tools.scope import check_scope
 
 
@@ -193,6 +194,11 @@ class HttpClient:
 
         session = requests.Session()
 
+        request_headers = {"User-Agent": random_user_agent()}
+
+        if headers:
+            request_headers.update(headers)
+
         start = time.time()
 
         try:
@@ -201,7 +207,7 @@ class HttpClient:
                     session=session,
                     method=method,
                     url=url,
-                    headers=headers,
+                    headers=request_headers,
                     params=params,
                     data=data,
                     json_body=json,
@@ -211,7 +217,7 @@ class HttpClient:
                 resp = session.request(
                     method=method,
                     url=url,
-                    headers=headers,
+                    headers=request_headers,
                     params=params,
                     data=data,
                     json=json,

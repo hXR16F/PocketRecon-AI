@@ -12,14 +12,7 @@ from urllib.parse import urlparse
 
 import requests
 
-try:
-    from latest_user_agents import get_random_user_agent
-
-    UA = get_random_user_agent()
-    if not isinstance(UA, str):
-        UA = "Mozilla/5.0"
-except Exception:
-    UA = "Mozilla/5.0"
+from tools import random_user_agent
 
 TIMEOUT = 10
 MAX_BODY = 100_000
@@ -233,7 +226,7 @@ def security_txt(url: str, timeout: int = TIMEOUT) -> dict:
         return {"url": url, "error": str(exc)}
 
     session = requests.Session()
-    session.headers.update({"User-Agent": UA, "Accept": "text/plain,*/*"})
+    session.headers.update({"User-Agent": random_user_agent(), "Accept": "text/plain,*/*"})
 
     candidates = [origin + "/.well-known/security.txt", origin + "/security.txt"]
     attempts = []

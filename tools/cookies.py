@@ -15,16 +15,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from tools import random_user_agent
 from tools.scope import is_allowed
-
-try:
-    from latest_user_agents import get_random_user_agent
-
-    UA = get_random_user_agent()
-    if not isinstance(UA, str):
-        UA = "Mozilla/5.0"
-except Exception:
-    UA = "Mozilla/5.0"
 
 TIMEOUT = 10
 MAX_REDIRECTS = 5
@@ -45,7 +37,7 @@ def _fetch(url, timeout):
             current,
             timeout=timeout,
             allow_redirects=False,
-            headers={"User-Agent": UA, "Accept": "text/html,*/*"},
+            headers={"User-Agent": random_user_agent(), "Accept": "text/html,*/*"},
         )
         hops.append(response)
 

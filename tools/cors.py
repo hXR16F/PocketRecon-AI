@@ -11,14 +11,7 @@ from urllib.parse import urlparse
 
 import requests
 
-try:
-    from latest_user_agents import get_random_user_agent
-
-    UA = get_random_user_agent()
-    if not isinstance(UA, str):
-        UA = "Mozilla/5.0"
-except Exception:
-    UA = "Mozilla/5.0"
+from tools import random_user_agent
 
 TIMEOUT = 10
 ATTACKER_ORIGIN = "https://pocketrecon.invalid"
@@ -33,7 +26,7 @@ def _header(headers, name):
 
 
 def _probe(url, method="GET", origin=None, extra_headers=None, timeout=TIMEOUT):
-    headers = {"User-Agent": UA, "Accept": "*/*"}
+    headers = {"User-Agent": random_user_agent(), "Accept": "*/*"}
 
     if origin is not None:
         headers["Origin"] = origin

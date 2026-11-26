@@ -3,14 +3,7 @@ import time
 
 import requests
 
-try:
-    from latest_user_agents import get_random_user_agent
-
-    UA = get_random_user_agent()
-    if not isinstance(UA, str):
-        UA = "Mozilla/5.0"
-except (ImportError, Exception):
-    UA = "Mozilla/5.0"
+from tools import random_user_agent
 
 
 BLOCKLIST_URL = (
@@ -30,7 +23,7 @@ class AbuseIPDBChecker:
             resp = requests.get(
                 BLOCKLIST_URL,
                 timeout=20,
-                headers={"User-Agent": UA},
+                headers={"User-Agent": random_user_agent()},
             )
 
             if resp.status_code != 200:

@@ -5,14 +5,7 @@ from urllib.parse import parse_qs, quote_plus, unquote, urlsplit
 
 import requests
 
-try:
-    from latest_user_agents import get_random_user_agent
-    UA = get_random_user_agent()
-    if not isinstance(UA, str):
-        UA = "Mozilla/5.0"
-except Exception:
-    UA = "Mozilla/5.0"
-
+from tools import random_user_agent
 
 DUCKDUCKGO_URL = "https://html.duckduckgo.com/html/?q="
 TAG = re.compile(r"<[^>]+>")
@@ -51,7 +44,7 @@ def web_search(query: str, limit: int = 10) -> Dict:
     url = DUCKDUCKGO_URL + quote_plus(query)
 
     headers = {
-        "User-Agent": UA,
+        "User-Agent": random_user_agent(),
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9",
         "Connection": "keep-alive",

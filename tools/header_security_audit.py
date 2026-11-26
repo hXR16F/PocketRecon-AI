@@ -3,14 +3,7 @@ from urllib.parse import urlparse
 
 import requests
 
-try:
-    from latest_user_agents import get_random_user_agent
-
-    UA = get_random_user_agent()
-    if not isinstance(UA, str):
-        UA = "Mozilla/5.0"
-except (ImportError, Exception):
-    UA = "Mozilla/5.0"
+from tools import random_user_agent
 
 
 RECOMMENDATIONS = {
@@ -400,7 +393,7 @@ def header_security_audit(url: str, method: str = "GET") -> dict:
             url=url,
             timeout=10,
             allow_redirects=True,
-            headers={"User-Agent": UA},
+            headers={"User-Agent": random_user_agent()},
         )
         headers = {k.lower(): v for k, v in response.headers.items()}
         analyze_https(response, findings)
