@@ -359,6 +359,8 @@ def setup_mcp(client: PocketReconClient):
 
         Purpose:
             Obtain domain ownership, registrar information, and lifecycle metadata.
+            Falls back to RDAP over HTTPS when the legacy port-43 lookup fails,
+            for example on .dev where the registry does not answer on port 43.
 
         Parameters:
             domain (str):
@@ -366,7 +368,8 @@ def setup_mcp(client: PocketReconClient):
 
         Returns:
             dict:
-                WHOIS raw output and parsed metadata if available.
+                source ("whois" or "rdap"), parsed registration metadata,
+                the human-readable output and, on fallback, the reason.
         """
         return client.post("/api/whois", {"domain": domain})
 
