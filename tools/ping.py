@@ -15,6 +15,8 @@ def ping_target(target: str, count: int = 1) -> dict:
             ["ping", param, str(count), target],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=15
         )
 

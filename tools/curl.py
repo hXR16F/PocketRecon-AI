@@ -2,6 +2,8 @@ import json
 import subprocess
 from urllib.parse import urlencode
 
+from tools import random_user_agent
+
 
 def curl_request(
     url: str,
@@ -34,6 +36,17 @@ def curl_request(
 
         cmd.extend(["--max-time", str(timeout)])
         cmd.extend(["--connect-timeout", str(connect_timeout)])
+
+        has_user_agent = any(
+            str(header).lower().startswith("user-agent:")
+            for header in (headers or [])
+        ) or any(
+            str(argument).lower() in ("-a", "--user-agent")
+            for argument in (extra_args or [])
+        )
+
+        if not has_user_agent:
+            cmd.extend(["-A", random_user_agent()])
 
         if follow_redirects:
             cmd.append("-L")
@@ -98,6 +111,8 @@ def curl_request(
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout + 5
         )
 
