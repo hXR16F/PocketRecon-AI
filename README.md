@@ -66,6 +66,7 @@ PocketRecon-AI is **cross-platform**, and runs on both **Linux and Windows** env
 ### LLM Integration
 - **MCP Server** – Native Model Context Protocol support
 - **Works with**: LM Studio, VS Code, Cursor, Ollama, and any MCP-compatible client
+- **Agent Playbook** – Step-by-step tool guidance, output analysis rules and a report template
 - **Automated security workflows** via conversational interface
 
 ### Safety & Control
@@ -185,6 +186,25 @@ docker run -d \
   }
 }
 ```
+
+---
+
+## Agent Playbook
+
+[`PLAYBOOK.md`](PLAYBOOK.md) is the operating guide for the model and is written
+for smaller local models: it explains which tool to call for each question,
+what to read in every output, how to separate confirmed findings from
+inference, the standard workflows, when to stop and ask, and how to report.
+
+The playbook is loaded at startup and sent as the MCP `instructions` field. It
+is also exposed as the MCP resource `pocketrecon://playbook`, so a client can
+re-read it if the context is trimmed. Keep `PLAYBOOK.md` next to
+`pocket_recon_mcp.py`; if it is missing, the server falls back to a short
+built-in version.
+
+For models with a very small context window, start the MCP server with
+`--compact-instructions`: it sends the short safety and operating-loop guide
+instead, while the full playbook remains available as the resource.
 
 ---
 

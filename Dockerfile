@@ -18,6 +18,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY pocket_recon_server.py ./
 COPY pocket_recon_mcp.py ./
+COPY PLAYBOOK.md ./
 COPY tools/ ./tools/
 
 EXPOSE 5005
