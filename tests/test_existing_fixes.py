@@ -199,6 +199,8 @@ class DnsEnumTests(unittest.TestCase):
                 return [SimpleNamespace(exchange=".")], None
             if rtype == "TXT":
                 return [SimpleNamespace(strings=(b"v=spf1 -all",))], None
+            if rtype == "CNAME":
+                return [SimpleNamespace(target="edge.example.net.")], None
             if rtype == "CAA":
                 return [], None
             if rtype == "SOA":
@@ -209,6 +211,7 @@ class DnsEnumTests(unittest.TestCase):
             result = dns_lookup("example.com")
 
         self.assertEqual(result["mx"], ["."])
+        self.assertEqual(result["cname"], ["edge.example.net"])
         self.assertEqual(result["txt"], ["v=spf1 -all"])
         self.assertEqual(result["errors"], {})
 

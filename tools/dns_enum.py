@@ -60,6 +60,7 @@ def dns_lookup(domain: str) -> dict:
         "aaaa": [],
         "mx": [],
         "ns": [],
+        "cname": [],
         "txt": [],
         "caa": [],
         "soa": None,
@@ -86,6 +87,13 @@ def dns_lookup(domain: str) -> dict:
         (str(rdata.target).rstrip(".") for rdata in answers)
     )
     _record_error(result, "NS", error)
+
+    answers, error = _lookup(domain, "CNAME")
+    result["cname"] = sorted({
+        str(rdata.target).rstrip(".")
+        for rdata in answers
+    })
+    _record_error(result, "CNAME", error)
 
     answers, error = _lookup(domain, "TXT")
     result["txt"] = [_txt_value(rdata) for rdata in answers]
