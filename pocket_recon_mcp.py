@@ -187,7 +187,7 @@ def setup_mcp(client: PocketReconClient, compact: bool = False):
         target: str,
         ports: str = "",
         scan_type: str = "syn",
-        os_detection: bool = True,
+        os_detection: bool = False,
         service_detection: bool = True,
         script_scan: bool = False,
         scripts: list[str] | None = None,
@@ -219,8 +219,9 @@ def setup_mcp(client: PocketReconClient, compact: bool = False):
                                       script scan, traceroute)
 
             os_detection (bool):
-                Enable OS fingerprinting (-O) — very slow, and should be avoided by default;
-                enable only if explicitly required. Ignored in aggressive mode.
+                Enable OS fingerprinting (-O) — disabled by default because it is
+                slow and noisy; enable only with explicit approval. Ignored in
+                aggressive mode.
 
             service_detection (bool):
                 Enable service/version detection (-sV). Ignored in aggressive mode.

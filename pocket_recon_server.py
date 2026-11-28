@@ -209,7 +209,7 @@ def api_nmap():
             target=data["target"],
             ports=data.get("ports", ""),
             scan_type=data.get("scan_type", "syn"),
-            os_detection=data.get("os_detection", True),
+            os_detection=data.get("os_detection", False),
             service_detection=data.get("service_detection", True),
             script_scan=data.get("script_scan", False),
             scripts=data.get("scripts", None),

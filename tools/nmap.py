@@ -6,7 +6,7 @@ def run_nmap(
     target: str,
     ports: str,
     scan_type: str = "syn",
-    os_detection: bool = True,
+    os_detection: bool = False,
     service_detection: bool = True,
     script_scan: bool = False,
     scripts: Optional[List[str]] = None,
