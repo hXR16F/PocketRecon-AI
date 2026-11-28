@@ -21,7 +21,7 @@ class PlaybookTests(unittest.TestCase):
     def test_playbook_is_loaded_and_reasonable(self):
         self.assertIn("# PocketRecon-AI", self.text)
         self.assertIn("TL;DR", self.text)
-        self.assertIn("Stop conditions", self.text)
+        self.assertIn("Stop and ask the human", self.text)
         self.assertLess(len(self.text), 40_000)
 
     def test_every_registered_tool_has_a_card(self):
