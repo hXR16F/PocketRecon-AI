@@ -35,10 +35,35 @@ app = Flask(__name__)
 
 
 def success(result):
+    """Wrap a tool result, marking internal tool errors as failures.
+
+    Many tools catch their own exceptions and return ``{"error": ...}`` or
+    ``{"success": False, ...}``. Those must not look like successful calls to
+    the MCP client, so the envelope reports them as failures while keeping the
+    original payload under ``result``.
+    """
+
+    if isinstance(result, dict):
+        error = result.get("error")
+
+        if error:
+            return jsonify({
+                "success": False,
+                "error": str(error),
+                "result": result
+            }), 200
+
+        if result.get("success") is False:
+            return jsonify({
+                "success": False,
+                "error": str(result.get("error") or "tool reported failure"),
+                "result": result
+            }), 200
+
     return jsonify({
         "success": True,
         "result": result
-    })
+    }), 200
 
 
 def failure(error, status=500):

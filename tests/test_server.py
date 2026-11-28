@@ -1,7 +1,38 @@
 import unittest
 
-from pocket_recon_server import app
+from pocket_recon_server import app, success
 from tests.support import scope_env
+
+
+class EnvelopeTests(unittest.TestCase):
+    def setUp(self):
+        self.context = app.app_context()
+        self.context.push()
+
+    def tearDown(self):
+        self.context.pop()
+
+    def test_normal_result_is_success(self):
+        response, status = success({"ok": True})
+
+        self.assertEqual(status, 200)
+        self.assertEqual(response.get_json(), {"success": True, "result": {"ok": True}})
+
+    def test_internal_error_becomes_failure(self):
+        response, status = success({"url": "http://x", "error": "boom"})
+        payload = response.get_json()
+
+        self.assertEqual(status, 200)
+        self.assertFalse(payload["success"])
+        self.assertEqual(payload["error"], "boom")
+        self.assertEqual(payload["result"]["url"], "http://x")
+
+    def test_inner_success_false_becomes_failure(self):
+        response, status = success({"success": False, "url": "http://x"})
+        payload = response.get_json()
+
+        self.assertFalse(payload["success"])
+        self.assertEqual(payload["error"], "tool reported failure")
 
 
 class ServerTests(unittest.TestCase):
