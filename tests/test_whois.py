@@ -48,7 +48,13 @@ class FakeRecord(dict):
 
 class LegacyWhoisParsingTests(unittest.TestCase):
     def test_dict_items_are_read_instead_of_dir(self):
-        record = FakeRecord(domain_name="EXAMPLE.COM", registrar="Example Registrar")
+        record = FakeRecord(
+            domain_name="EXAMPLE.COM",
+            registrar="Example Registrar",
+            name_servers=["NS1.EXAMPLE.COM", "NS2.EXAMPLE.COM"],
+            creation_date="2020-01-01",
+            expiration_date="2030-01-01",
+        )
 
         with patch("whois.whois", return_value=record):
             result, error = _legacy_lookup("example.com")
@@ -56,6 +62,12 @@ class LegacyWhoisParsingTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertEqual(result["parsed"]["domain_name"], "EXAMPLE.COM")
         self.assertEqual(result["parsed"]["registrar"], "Example Registrar")
+        self.assertEqual(
+            result["parsed"]["nameservers"],
+            ["NS1.EXAMPLE.COM", "NS2.EXAMPLE.COM"],
+        )
+        self.assertEqual(result["parsed"]["events"]["registration"], "2020-01-01")
+        self.assertEqual(result["parsed"]["events"]["expiration"], "2030-01-01")
         self.assertEqual(result["raw"], "raw whois text")
 
 

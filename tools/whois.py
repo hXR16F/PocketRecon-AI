@@ -73,6 +73,30 @@ def _legacy_lookup(domain):
     if not parsed or not (parsed.get("domain_name") or text):
         return None, text or "empty WHOIS response"
 
+    if "nameservers" not in parsed:
+        nameservers = parsed.get("name_servers")
+
+        if nameservers:
+            parsed["nameservers"] = nameservers
+
+    events = {}
+
+    for source, target in (
+        ("creation_date", "registration"),
+        ("expiration_date", "expiration"),
+        ("updated_date", "last changed"),
+    ):
+        value = parsed.get(source)
+
+        if isinstance(value, list):
+            value = value[0] if value else None
+
+        if value:
+            events[target] = value
+
+    if events and "events" not in parsed:
+        parsed["events"] = events
+
     parsed["text"] = text
     return {"parsed": parsed, "raw": text}, None
 
