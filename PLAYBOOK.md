@@ -369,27 +369,66 @@ Do not probe a suspected attacker's system. If scope denies the IP, report that 
 ## 9. Report template
 
 ```markdown
-# Recon summary — <target> — <date and time zone>
+# Recon summary: <target>
+
+| Field | Value |
+|---|---|
+| Date and time zone | <YYYY-MM-DD HH:MM TZ> |
+| Report status | <Complete / Partial / Stopped: reason> |
+| Tool calls used | <n> of <budget, default about 15> |
 
 ## Bottom line
-Two or three sentences: most important result and what to do first.
+<Two or three sentences: the most important result and what to do first.>
+
+| High | Medium | Low | Info |
+|:---:|:---:|:---:|:---:|
+| <n> | <n> | <n> | <n> |
 
 ## Authorization and scope
-- Authorized by, targets, activity classes, limits.
-- `scope_check` verdict and whether the allowlist was enforced.
 
-## Findings (highest severity first)
-| Severity | Confidence | Finding | Evidence | Why it matters | Recommendation |
-|---|---|---|---|---|---|
+| Item | Record |
+|---|---|
+| Authorized by | <name or role, as stated in this conversation> |
+| Targets | <exact domains, URLs, IPs or CIDRs> |
+| Activity classes | <A, B, C, D> |
+| Limits | <time window, exclusions, rate limits> |
+| Scope check | <`scope_check` verdict per target> |
+| Allowlist enforced | <Yes / No; if No, how authorization was confirmed> |
+
+## Findings
+Highest severity first. If there are none, write "No findings observed within the tested coverage."
+
+| ID | Severity | Confidence | Finding | Affected target |
+|---|---|---|---|---|
+| F1 | <high/medium/low/info> | <Confirmed/Likely/Possible> | <short title> | <host or URL> |
+
+### F1: <short title>
+- **Evidence:** `<tool>`: <the observed line>
+- **Why it matters:** <impact of what was observed>
+- **Assumptions:** <required for Likely or Possible; otherwise "None">
+- **Severity change:** <tool rating, new rating and reason; otherwise "None">
+- **Recommendation:** <specific action>
 
 ## Actions performed
-- `tool(args)` → one-line result.
 
-## Not tested / coverage limits
-- Tools not run, failed, timed out or truncated, and why.
+| # | Tool and arguments | Status | Result |
+|---|---|---|---|
+| 1 | `tool(args)` | <Success/Failed/Truncated> | <one line> |
+
+## Not tested and coverage limits
+
+| Item | Reason | Effect on conclusions |
+|---|---|---|
+| <tool or area> | <not authorized, not run, failed, timed out or truncated> | <what remains unknown> |
 
 ## Needs a human decision
-- Open questions and follow-ups that need authorization.
+
+| Question or follow-up | Authorization needed |
+|---|---|
+| <open item> | <class, target or method; or "None"> |
+
+---
+No findings does not mean the target is secure. This report excludes cookie values, tokens, passwords and personal data.
 ```
 
 Report rules:
