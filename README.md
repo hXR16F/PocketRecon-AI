@@ -100,7 +100,7 @@ It uses a two-tier architecture: an MCP server communicates with the LLM client 
 
 - **Scope allowlist:** operator-defined hosts and CIDR ranges, enforced on every active tool when configured
 - **Read-only tool hints:** MCP annotations identify which tools can modify remote state
-- **Health checks:** backend status, endpoint inventory, and active scope state
+- **Health checks:** backend status, endpoint inventory, active scope state, and external tool availability
 
 ---
 
@@ -127,6 +127,8 @@ PocketRecon-AI separates the LLM interface from command execution:
   - `traceroute`
   - `netcat`
   - `nmap`
+
+These binaries are optional per tool: the backend and the remaining tools still start if one is missing, and `/api/health` reports which ones are available.
 
 ### Option 1: Local Installation (Recommended for Raspberry Pi)
 
@@ -181,6 +183,12 @@ docker run -d \
 
 > [!CAUTION]
 > `-p 5005:5005` publishes the port on all host interfaces by default. For local-only access, use `-p 127.0.0.1:5005:5005`.
+
+The image includes a health check against `/api/health`; `docker ps` reports `healthy` once the server is ready.
+
+### Minimal Environments (LXC, containers)
+
+The Python dependencies do not require a compiler or a desktop environment. On a minimal host, install only the system tools you need: a tool whose binary is absent returns a clear error instead of crashing the backend. `GET /api/health` (and the `health_check` MCP tool) reports detected binaries and lists `missing_tools`.
 
 ---
 
@@ -263,7 +271,7 @@ Each MCP tool maps to a backend API endpoint.
 | `email_security` | SPF, DMARC, DKIM, MTA-STS, TLS-RPT, and DNSSEC posture | `domain` | `POST /api/email_security` |
 | `security_txt` | Discovery and validation of RFC 9116 security.txt | `url`, `timeout` | `POST /api/security_txt` |
 | `thirdparty_inventory` | Third-party resource and SRI inventory | `url`, `max_resources`, `timeout` | `POST /api/thirdparty` |
-| `health_check` | Backend status, version, endpoints, and scope state | None | `GET /api/health` |
+| `health_check` | Backend status, version, endpoints, scope state, and external tool availability | None | `GET /api/health` |
 | `scope_check` | Check whether a target is within the allowlist | `target` | `POST /api/scope/check` |
 | `scope_list` | Read the active allowlist (read-only) | None | `GET /api/scope/list` |
 
