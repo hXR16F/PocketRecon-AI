@@ -1,0 +1,14 @@
+.git
+.gitignore
+.dockerignore
+__pycache__
+*.py[cod]
+*.log
+.venv
+venv
+tests
+assets
+README.md
+LICENSE
+scope.txt
+surface.db
