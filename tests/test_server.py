@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from pocket_recon_server import app, success
 from tests.support import scope_env
@@ -50,6 +51,25 @@ class ServerTests(unittest.TestCase):
         self.assertIn("/api/thirdparty", body["result"]["endpoints"])
         self.assertIn("/api/scope/check", body["result"]["endpoints"])
         self.assertFalse(body["result"]["scope"]["enforced"])
+        self.assertEqual(
+            set(body["result"]["tools"]),
+            {"curl", "ping", "traceroute", "netcat", "nmap", "whatweb"},
+        )
+        self.assertIn("missing_tools", body["result"])
+
+    def test_health_reports_missing_tools(self):
+        with patch("pocket_recon_server.shutil.which", return_value=None):
+            response = self.client.get("/api/health")
+
+        result = response.get_json()["result"]
+
+        self.assertTrue(
+            all(not item["available"] for item in result["tools"].values())
+        )
+        self.assertEqual(
+            set(result["missing_tools"]),
+            set(result["tools"]),
+        )
 
     def test_missing_fields_return_400(self):
         cases = (

@@ -1,6 +1,7 @@
 import os
 import sys
 import time
+import shutil
 import logging
 import argparse
 import traceback
@@ -31,7 +32,38 @@ SCOPE_EXEMPT = {
     "/api/scope/list",
 }
 
+TOOL_BINARIES = {
+    "curl": ("curl",),
+    "ping": ("ping",),
+    "traceroute": ("traceroute", "tracert"),
+    "netcat": ("ncat", "nc"),
+    "nmap": ("nmap",),
+    "whatweb": ("whatweb",),
+}
+
 app = Flask(__name__)
+
+
+def tool_availability():
+    """Report which external binaries the backend can find."""
+
+    availability = {}
+
+    for name, candidates in TOOL_BINARIES.items():
+        path = None
+
+        for candidate in candidates:
+            path = shutil.which(candidate)
+
+            if path:
+                break
+
+        availability[name] = {
+            "available": path is not None,
+            "path": path,
+        }
+
+    return availability
 
 
 def success(result):
@@ -123,12 +155,19 @@ def api_health():
             if rule.rule.startswith("/api/")
         )
 
+        tools = tool_availability()
+
         return success({
             "status": "ok",
             "version": APP_VERSION,
             "uptime_seconds": round(time.time() - START_TIME, 1),
             "endpoints": endpoints,
             "scope": list_scope(),
+            "tools": tools,
+            "missing_tools": [
+                name for name, item in tools.items()
+                if not item["available"]
+            ],
         })
 
     except Exception as e:
@@ -718,6 +757,14 @@ def main():
         logger.info("Scope enforcement enabled (%s rules from %s)", scope["count"], scope["source"])
     else:
         logger.info("No scope allowlist configured; all targets are allowed")
+
+    missing = [
+        name for name, item in tool_availability().items()
+        if not item["available"]
+    ]
+
+    if missing:
+        logger.warning("Missing external tools: %s", ", ".join(missing))
 
     app.run(
         host=args.host,
