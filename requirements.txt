@@ -1,6 +1,8 @@
-flask>=3.1.3
+flask>=3.1.3,<4
+# fastmcp is pinned: 4.x is a breaking release; 3.2.4 is the tested version.
 fastmcp==3.2.4
-requests>=2.34.0
-python-whois>=0.9.6
-whatweb>=0.0.8
-dnspython>=2.6.0
+requests>=2.34.2,<3
+python-whois>=0.9.6,<1
+whatweb>=0.0.8,<1
+# 2.8.0 is the latest release that still supports Python 3.10.
+dnspython>=2.8.0,<3
